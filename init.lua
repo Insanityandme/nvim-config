@@ -178,6 +178,8 @@ function BuildProject()
   vim.cmd("cd " .. starting_directory)
 end
 
+vim.keymap.set("n", "<leader>b", BuildProject, { noremap = true, silent = true })
+
 -- ExecutePython function
 function ExecutePython()
   vim.cmd("wincmd o")
@@ -285,38 +287,38 @@ vim.api.nvim_create_autocmd("LspAttach", {
 vim.api.nvim_buf_set_option(0, 'omnifunc', 'v:lua.vim.lsp.omnifunc')
 
 -- Insert Caseys source format
--- vim.api.nvim_create_autocmd({"BufNewFile"}, {
---     pattern = {"*.cpp"},
---     command = 'norm i' ..
---         '/* ========================================================================\n' ..
---         '$File: $\n' ..
---         '$Date: $\n' ..
---         '$Revision: $\n' ..
---         '$Creator: Casey Muratori $\n' ..
---         '$Notice: (C) Copyright 2014 by Molly Rocket, Inc. All Rights Reserved. $\n' ..
---         '======================================================================== */\n'
--- })
+vim.api.nvim_create_autocmd({"BufNewFile"}, {
+    pattern = {"*.cpp"},
+    command = 'norm i' ..
+        '/* ========================================================================\n' ..
+        '$File: $\n' ..
+        '$Date: $\n' ..
+        '$Revision: $\n' ..
+        '$Creator: Casey Muratori $\n' ..
+        '$Notice: (C) Copyright 2014 by Molly Rocket, Inc. All Rights Reserved. $\n' ..
+        '======================================================================== */\n'
+})
 
 -- Insert Caseys header format
--- vim.api.nvim_create_autocmd({"BufNewFile"}, {
---     pattern = {"*.h"},
---     command = 'norm i' ..
---         '#if !defined(' ..
---         'BaseFileName' ..
---         '_H' ..
---         ')\n' ..
---         '/* ========================================================================\n' ..
---         '$File: $\n' ..
---         '$Date: $\n' ..
---         '$Revision: $\n' ..
---         '$Creator: Casey Muratori $\n' ..
---         '$Notice: (C) Copyright 2014 by Molly Rocket, Inc. All Rights Reserved. $\n' ..
---         '======================================================================== */\n' ..
---         '#define ' ..
---         'BaseFileName' ..
---         '_H\n' ..
---         '#endif'
--- })
+vim.api.nvim_create_autocmd({"BufNewFile"}, {
+    pattern = {"*.h"},
+    command = 'norm i' ..
+        '#if !defined(' ..
+        'BaseFileName' ..
+        '_H' ..
+        ')\n' ..
+        '/* ========================================================================\n' ..
+        '$File: $\n' ..
+        '$Date: $\n' ..
+        '$Revision: $\n' ..
+        '$Creator: Casey Muratori $\n' ..
+        '$Notice: (C) Copyright 2014 by Molly Rocket, Inc. All Rights Reserved. $\n' ..
+        '======================================================================== */\n' ..
+        '#define ' ..
+        'BaseFileName' ..
+        '_H\n' ..
+        '#endif'
+})
 
 -- Automatically run python tests when saving a .py file
 -- vim.api.nvim_create_autocmd({"BufWritePost"}, {
@@ -364,6 +366,15 @@ require("lazy").setup({
     end,
   },
 
+  {
+    "iamcco/markdown-preview.nvim",
+    build = "cd app && npm install",
+    ft = { "markdown" },
+    config = function()
+      vim.g.mkdp_auto_start = 0
+    end,
+  },
+
   -- Install nvim-lspconfig for LSP support
   {
     'neovim/nvim-lspconfig',
@@ -381,8 +392,44 @@ require("lazy").setup({
           },
         },
       }
-      lspconfig.clangd.setup {}
+      lspconfig.clangd.setup {
+        cmd = {
+          "clangd",
+          "--query-driver=C:/ProgramData/chocolatey/lib/mingw/tools/install/mingw64/bin/g++.exe",
+        },
+      }
       lspconfig.lua_ls.setup {}
+        lspconfig.gopls.setup({
+          settings = {
+            gopls = {
+              analyses = {
+                unusedparams = true,
+              },
+              staticcheck = true,
+              gofumpt = true,
+            },
+          },
+        })
+
+      local capabilities = vim.lsp.protocol.make_client_capabilities()
+      capabilities.textDocument.completion.completionItem.snippetSupport = true
+      -- Configure HTML LSP
+      lspconfig.html.setup {
+        cmd = { 'vscode-html-language-server', '--stdio' }, -- Correct command
+        capabilities = capabilities,
+
+        on_attach = function(client, bufnr)
+          -- Additional configuration if needed
+        end,
+      }
+
+      -- Configure CSS LSP
+      lspconfig.cssls.setup {
+        cmd = { 'css-languageserver', '--stdio' }, -- Correct command
+        on_attach = function(client, bufnr)
+          -- Additional configuration if needed
+        end,
+      }
 
       lspconfig.pylsp.setup {
         settings = {
@@ -398,16 +445,26 @@ require("lazy").setup({
       }
 
       lspconfig.terraformls.setup {}
+
       -- Configure TypeScript LSP (tsserver)
-      -- lspconfig.ts_ls.setup{
-      --   root_dir = util.root_pattern('tsconfig.json', 'package.json', '.git'),
-      --   on_attach = function(client, bufnr)
-      --     -- Disable tsserver in Deno projects
-      --     if util.root_pattern('deno.json', 'deno.jsonc')(vim.fn.bufname(bufnr)) then
-      --       client.stop()
-      --     end
-      --   end,
-      -- }
+      lspconfig.ts_ls.setup {
+        cmd = { "typescript-language-server.cmd", "--stdio" },
+        root_dir = util.root_pattern('tsconfig.json', 'package.json', '.git'),
+        filetypes = { 'typescript', 'javascript', 'typescriptreact', 'javascriptreact' },
+        on_attach = function(client, bufnr)
+          -- Disable tsserver in Deno projects
+          if util.root_pattern('deno.json', 'deno.jsonc')(vim.fn.bufname(bufnr)) then
+            client.stop()
+          end
+        end,
+      }
+
+
+      lspconfig.volar.setup({
+        cmd = { "vue-language-server.cmd", "--stdio" },
+        filetypes = { 'typescript', 'javascript', 'vue' }, -- support .vue files
+        root_dir = require("lspconfig.util").root_pattern("package.json", "tsconfig.json", "jsconfig.json", ".git"),
+      })
     end
 
   },
@@ -488,8 +545,8 @@ require("lazy").setup({
       -- vim.keymap.set('n', '<leader>sr', builtin.resume, { desc = '[S]earch [R]esume' })
       vim.keymap.set('n', '<leader>s.', builtin.oldfiles, { desc = '[S]earch Recent Files ("." for repeat)' })
       vim.keymap.set('n', '<leader><leader>', builtin.buffers, { desc = '[ ] Find existing buffers' })
-      vim.keymap.set('n', '<leader>sr', builtin.lsp_references, { desc = '[G]oto [R]eferences}'})
-      vim.keymap.set('n', 'gd', builtin.lsp_definitions, { desc = '[G]oto [D]efinitions}'})
+      vim.keymap.set('n', '<leader>sr', builtin.lsp_references, { desc = '[G]oto [R]eferences}' })
+      vim.keymap.set('n', 'gd', builtin.lsp_definitions, { desc = '[G]oto [D]efinitions}' })
       vim.keymap.set('n', '<leader>ca', vim.lsp.buf.code_action, { desc = '[C]ode [A]ction' }, { 'n', 'x' })
 
       -- Slightly advanced example of overriding default behavior and theme
@@ -537,12 +594,12 @@ require("lazy").setup({
           -- `friendly-snippets` contains a variety of premade snippets.
           --    See the README about individual language/framework/plugin snippets:
           --    https://github.com/rafamadriz/friendly-snippets
-          -- {
-          --   'rafamadriz/friendly-snippets',
-          --   config = function()
-          --     require('luasnip.loaders.from_vscode').lazy_load()
-          --   end,
-          -- },
+          {
+            'rafamadriz/friendly-snippets',
+            config = function()
+              require('luasnip.loaders.from_vscode').lazy_load()
+            end,
+          },
         },
       },
       'saadparwaiz1/cmp_luasnip',
